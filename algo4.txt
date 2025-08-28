@@ -1,0 +1,33 @@
+
+bool poly_includes(double x, double y)
+{
+        int k = 0;
+        for (int i = 1; i < ncorners; i++) {
+                /* search vor vectors that cut the scanline */
+                double ABx, ACx, ABy, ACy;
+                if (py[i-1] < y && py[i] >= y) {
+                        ABx = px[i] - px[i-1];
+                        ABy = py[i] - py[i-1];
+                        ACx = x - px[i-1];
+                        ACy = y - py[i-1];
+                } else
+                if (py[i] < y && py[i-1] >= y) {
+                        ABx = px[i-1] - px[i];
+                        ABy = py[i-1] - py[i];
+                        ACx = x - px[i];
+                        ACy = y - py[i];
+                } else {
+                        continue;
+                }
+                if (ABx*ACy - ABy*ACx < 0) {
+                        /* C is on the right of vector */
+                        if (py[i]-py[i-1] < 0) {
+                                k--;
+                        } else {
+                                k++;
+                        }
+                }
+        }
+        return k != 0;
+}
+

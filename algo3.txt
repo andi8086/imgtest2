@@ -1,0 +1,141 @@
+
+int brham4x[] = {0, 1, 2, 3, 3, 4, 4, 4, 3, 3, 2, 1, 0,
+                 -1, -2, -3, -3, -4, -4, -4, -3, -3, -2, -1};
+int brham4y[] = {-4, -4, -3, -3, -2, -1, 0, 1, 2, 3, 3, 4,
+                 4, 4, 3, 3, 2, 1, 0, -1, -2, -3, -3, -4};
+
+
+int circle_count(mask_bitmap_t *m, int mx, int my)
+{
+        /* count all non-black pixels on the circle line */
+        int count = 0;
+
+        for (int i = 0; i < 24; i++) {
+                if (PIX(m, mx + brham4x[i], my + brham4y[i])) {
+                        count++;
+                }
+        }
+        return count;
+}
+
+#define NBRHAM 24
+#define VEX_LO ((NBRHAM >> 1) - 2)
+#define VEX_HI ((NBRHAM >> 1) + 2)
+#define VEX_NONE (NBRHAM >> 1)
+
+void make_edges(mask_bitmap_t *m)
+{
+
+        /* scan every line until we find a pixel not zero */
+        for (int y = 1; y < m->height - 2; y++) {
+                for (int x = 1; x < m->width -2; x++) {
+                        if (PIX(m, x, y) == 0) {
+                                continue;
+                        }
+                        /* we found a pixel that is leftmost and
+                           must be an upper left corner of a poly */
+                        int startx = x;
+                        int starty = y;
+
+                        /* now follow the edge */
+                        int cy = starty;
+                        int cx = startx;
+                        /* scan box around cx, cy
+                        *    -1,-1    0,-1    1,-1
+                        *    -1,0    cx,cy    1,0
+                        *    -1,1,    0,1     1,1
+                        * starting at -1,0 and following the non-black
+                        */
+                        const int dx[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
+                        const int dy[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+                        /* trace until we reached the starting point */
+
+                        int lastdir = 7;
+
+                        bool possible_vex = false;
+                        bool vex_convex;
+                        bool vex_is_better;
+                        int tmp;
+                        int vex_tmp_x;
+                        int vex_tmp_y;
+                        int inhibit_vex = 0;
+                        do {
+                                for (int i = lastdir; i < 8 + lastdir; i++) {
+                                        int p = i % 8;
+                                        if (PIX(m, cx + dx[p], cy + dy[p])) {
+                                                /* one angle clockwise to run
+                                                 * against the edge
+                                                 * counter-clockwise */
+                                                lastdir = (i + 7) % 8;
+                                                break;
+                                        }
+                                }
+                                /* calculate the current slope */
+                                cx += dx[lastdir];
+                                cy += dy[lastdir];
+                                int test;
+                                if (!inhibit_vex) {
+                                        test = circle_count(m, cx, cy);
+                                } else {
+                                        test = VEX_NONE;
+                                        inhibit_vex--;
+                                }
+                                if (possible_vex) {
+                                        vex_is_better =
+                                                (vex_convex && (test < tmp)) ||
+                                                (!vex_convex && (test > tmp));
+                                        if (vex_is_better) {
+                                                tmp = test;
+                                                vex_tmp_x = cx;
+                                                vex_tmp_y = cy;
+                                        } else {
+                                                possible_vex = false;
+                                                /* check if last added vertex is
+                                                 * too close to the new one */
+                                                if (ncorners) {
+                                                        if (fabs(px[ncorners-1] - vex_tmp_x) < 8 &&
+                                                            fabs(py[ncorners-1] - vex_tmp_y) < 8) {
+                                                                /* take (assym) average */
+                                                                px[ncorners-1] += vex_tmp_x;
+                                                                px[ncorners-1] /= 2;
+                                                                py[ncorners-1] += vex_tmp_y;
+                                                                py[ncorners-1] /= 2;
+
+                                                                inhibit_vex = 2;
+                                                                continue;
+                                                        }
+                                                }
+                                                px[ncorners] = vex_tmp_x;
+                                                py[ncorners] = vex_tmp_y;
+                                                if (ncorners < UINT16_MAX - 1) {
+                                                        ncorners++;
+                                                }
+                                                inhibit_vex = 2;
+                                        }
+                                }
+                                if (test < VEX_LO || test > VEX_HI) {
+                                        vex_convex = test < VEX_LO;
+                                        possible_vex = true;
+                                        tmp = test;
+                                        vex_tmp_x = cx;
+                                        vex_tmp_y = cy;
+                                }
+                                testx[N] = cx;
+                                testy[N] = cy;
+                                N++;
+                                if (N > 16000) {
+                                        return;
+                                }
+                                printf("%d, %d\n", cx-startx, cy-starty);
+                        } while (!((startx-cx) == 1 && cy == starty && N != 1));
+                        px[ncorners] = px[0];
+                        py[ncorners] = py[0];
+                        if (ncorners < UINT16_MAX - 1) {
+                                ncorners++;
+                        }
+                        printf("N = %d\n", N);
+                        return;
+                }
+        }
+}
+
